@@ -194,15 +194,18 @@ def decide(positions: dict[str, dict[str, Any]], quotes_map: dict[str, dict[str,
             current_gross += qty * unit_value
 
     # 1) exits: stop-loss / take-profit / momentum flip
+    #    All price comparisons are in USD per contract: predicted.gg's avg_cost and
+    #    mark_price are USD per contract, and quotes_map[sym]["unit_value"] is the
+    #    USD value of one contract (Deribit coin premium * underlying price).
     for sym, pos in positions.items():
         qty = float(pos.get("qty") or 0.0)
         if qty <= 0:
             continue
         q = quotes_map.get(sym) or {}
         history = q.get("history") or []
-        last = q.get("price") if q.get("price") else (history[-1] if history else float(pos.get("mark_price") or 0.0))
-        ent = entry_price.get(sym) or float(pos.get("avg_cost") or last)
-        reason = risk.should_exit(ent, last)
+        last_usd = q.get("unit_value") or float(pos.get("mark_price") or 0.0)
+        ent_usd = float(pos.get("avg_cost") or 0.0) or entry_price.get(sym) or last_usd
+        reason = risk.should_exit(ent_usd, last_usd)
         if reason is None and history:
             score = signals.momentum_score(history, lookback=24, vol_window=24)
             if signals.trend_direction(score, risk.TREND_THRESHOLD) < 0:
@@ -210,8 +213,7 @@ def decide(positions: dict[str, dict[str, Any]], quotes_map: dict[str, dict[str,
         if reason:
             intents.append({"action": "sell", "symbol": sym, "qty": qty, "why": reason,
                              "close": True, "position_effect": "close"})
-            unit_value = q.get("unit_value") or last * signals.unit_multiplier(sym)
-            current_gross -= qty * unit_value
+            current_gross -= qty * last_usd
 
     held = {sym for sym, pos in positions.items() if float(pos.get("qty") or 0.0) > 0}
     closing = {i["symbol"] for i in intents if i.get("close")}
@@ -409,7 +411,7 @@ def run_once(api: Api, state: dict[str, Any], commit8: str, dry_run: bool = Fals
             if intent.get("close"):
                 cooldown_until[intent["symbol"]] = time.time() + risk.COOLDOWN_SEC
             else:
-                entry_price[intent["symbol"]] = (quotes_map.get(intent["symbol"]) or {}).get("price") or 0.0
+                entry_price[intent["symbol"]] = (quotes_map.get(intent["symbol"]) or {}).get("unit_value") or 0.0
                 tranches[intent["symbol"]] = int(tranches.get(intent["symbol"], 0)) + 1
                 entry_price[intent["symbol"] + ":at"] = time.time()
         results.append(rec)

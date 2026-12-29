@@ -76,7 +76,8 @@ class Api:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
 
-    def request(self, method: str, path: str, payload: dict[str, Any] | None = None) -> tuple[int, Any]:
+    def request(self, method: str, path: str, payload: dict[str, Any] | None = None,
+                retries: int = 4) -> tuple[int, Any]:
         url = self.base_url + path
         data = None if payload is None else json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(
@@ -88,17 +89,33 @@ class Api:
                 "User-Agent": "vega-harbor-options/1.0",
             },
         )
-        try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                return resp.status, json.loads(resp.read().decode("utf-8", "replace"))
-        except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", "replace")
+        last: tuple[int, Any] = (0, {"error": "no attempt"})
+        for attempt in range(retries):
             try:
-                return exc.code, json.loads(body)
-            except ValueError:
-                return exc.code, {"raw": body[:500]}
-        except Exception as exc:  # network error
-            return 0, {"error": str(exc)}
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    return resp.status, json.loads(resp.read().decode("utf-8", "replace"))
+            except urllib.error.HTTPError as exc:
+                body = exc.read().decode("utf-8", "replace")
+                try:
+                    parsed: Any = json.loads(body)
+                except ValueError:
+                    parsed = {"raw": body[:500]}
+                last = (exc.code, parsed)
+                # Retry only transient failures.  Order POSTs are idempotent by
+                # client_order_id, so retrying POST on 5xx/429 is safe.
+                if exc.code in (429, 500, 502, 503, 504) and attempt < retries - 1:
+                    retry_after = exc.headers.get("Retry-After") if exc.headers else None
+                    wait = min(float(retry_after), 30.0) if retry_after else min(2.0 * (2 ** attempt), 30.0)
+                    time.sleep(wait)
+                    continue
+                return last
+            except Exception as exc:  # network error: retry then give up
+                last = (0, {"error": str(exc)})
+                if attempt < retries - 1:
+                    time.sleep(min(2.0 * (2 ** attempt), 30.0))
+                    continue
+                return last
+        return last
 
     def get_account(self) -> dict[str, Any]:
         body = self.request("GET", "/v1/account")[1]

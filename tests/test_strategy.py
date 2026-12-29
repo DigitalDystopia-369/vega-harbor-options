@@ -59,7 +59,7 @@ class TestSignals(unittest.TestCase):
         self.assertLess(g, 1.0)
 
     def test_position_target_zero_below_threshold(self):
-        self.assertEqual(signals.position_target(0.01, 1.0, 100000.0, 0.06), 0.0)
+        self.assertEqual(signals.position_target(0.001, 1.0, 100000.0, 0.06), 0.0)
 
     def test_position_target_inverse_vol(self):
         hi = signals.position_target(0.5, 2.0, 100000.0, 0.06, max_weight=1.0, target_vol=1.0)

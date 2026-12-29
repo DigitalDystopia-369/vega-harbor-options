@@ -55,6 +55,19 @@ class TestDecide(unittest.TestCase):
         self.assertEqual(len(sells), 1)
         self.assertEqual(sells[0]["why"], "signal_flip")
 
+    def test_neutral_score_does_not_exit(self):
+        # A very mild uptrend whose score sits inside the neutral band (direction 0)
+        # must NOT close a long: that is hysteresis, not a reversal.
+        neutral_up = [0.2 * (1.0001 ** i) * (1.002 if i % 2 == 0 else 0.998) for i in range(80)]
+        with self.subTest("neutral"):
+            from strategy import signals
+            self.assertEqual(signals.trend_direction(signals.momentum_score(neutral_up, 24, 24), risk.TREND_THRESHOLD), 0)
+        positions = {"BTC_USDC-29JAN27-50000-C": {"symbol": "BTC_USDC-29JAN27-50000-C", "qty": "0.1", "mark_price": str(neutral_up[-1])}}
+        qm = {"BTC_USDC-29JAN27-50000-C": {"history": neutral_up, "price": neutral_up[-1], "delta": 0.3}}
+        intents = bot.decide(positions, qm, 100_000.0, {"BTC_USDC-29JAN27-50000-C": neutral_up[-1]})
+        sells = [i for i in intents if i.get("close")]
+        self.assertEqual(sells, [])
+
     def test_no_duplicate_entry_for_held_symbol(self):
         positions = {"BTC_USDC-29JAN27-50000-C": {"symbol": "BTC_USDC-29JAN27-50000-C", "qty": "0.1", "mark_price": str(UP[-1])}}
         qm = {"BTC_USDC-29JAN27-50000-C": {"history": UP, "price": UP[-1], "delta": 0.5}}

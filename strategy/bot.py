@@ -208,7 +208,9 @@ def decide(positions: dict[str, dict[str, Any]], quotes_map: dict[str, dict[str,
         reason = risk.should_exit(ent_usd, last_usd)
         if reason is None and history:
             score = signals.momentum_score(history, lookback=24, vol_window=24)
-            if signals.trend_direction(score, risk.TREND_THRESHOLD) < 0:
+            # Exit only on an actual reversal (opposite sign past the threshold).
+            # A dip into the neutral band is hysteresis, not a flip.
+            if signals.trend_direction(score, risk.TREND_THRESHOLD) == -1:
                 reason = "signal_flip"
         if reason:
             intents.append({"action": "sell", "symbol": sym, "qty": qty, "why": reason,

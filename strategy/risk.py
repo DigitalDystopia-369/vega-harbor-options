@@ -11,7 +11,7 @@ MAX_NAMES = 6                 # at most six option contracts at once
 MIN_ORDER_NOTIONAL = 200.0    # skip dust orders (they only add fee noise)
 STOP_LOSS_PCT = 0.25          # exit after a 25% adverse move from entry
 TAKE_PROFIT_PCT = 0.60        # take profit after a 60% favourable move
-TREND_THRESHOLD = 0.05        # minimum |risk-adjusted momentum| for a position
+TREND_THRESHOLD = 0.010       # minimum |risk-adjusted momentum| for a position
 TRANCHE_INTERVAL_SEC = 1800   # 30 minutes between the two entry tranches
 
 

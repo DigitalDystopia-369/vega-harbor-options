@@ -110,7 +110,7 @@ def max_drawdown(closes: list[float]) -> float:
     return worst
 
 
-def drawdown_guard(closes: list[float], soft: float = 0.15, hard: float = 0.50) -> float:
+def drawdown_guard(closes: list[float], soft: float = 0.25, hard: float = 0.60) -> float:
     """Multiplier in [0, 1] that fades exposure as drawdown deepens."""
     dd = max_drawdown(closes)
     if dd <= soft:
@@ -122,18 +122,20 @@ def drawdown_guard(closes: list[float], soft: float = 0.15, hard: float = 0.50) 
 
 def position_target(score: float, vol: float | None, equity: float, price: float,
                       max_weight: float = 0.10, target_vol: float = 1.0,
-                      min_score: float = 0.05) -> float:
+                      min_score: float = 0.010) -> float:
     """Notional target (USD) for one option contract.
 
     * 0 when the score is below ``min_score`` or inputs are invalid.
     * Inverse-volatility weight ``target_vol / vol`` capped at ``max_weight``.
+      Volatility is floored at 0.20 so a nearly-flat premium series still sizes
+      (it just gets the maximum weight cap).
     * Confidence scaling in [0.5, 1.0] from the score strength.
     """
-    if price <= 0.0 or equity <= 0.0 or vol is None or vol <= 0.0:
+    if price <= 0.0 or equity <= 0.0 or vol is None or vol < 0.0:
         return 0.0
     if abs(score) < min_score:
         return 0.0
-    raw_weight = min(max_weight, target_vol / max(vol, 1e-6))
+    raw_weight = min(max_weight, target_vol / max(vol, 0.20))
     confidence = min(1.0, 0.5 + 0.5 * min(1.0, (abs(score) - min_score) / 1.0))
     return equity * raw_weight * confidence
 

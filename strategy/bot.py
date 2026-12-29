@@ -219,7 +219,7 @@ def decide(positions: dict[str, dict[str, Any]], quotes_map: dict[str, dict[str,
         score = signals.momentum_score(history, lookback=24, vol_window=24)
         direction = signals.trend_direction(score, risk.TREND_THRESHOLD)
         vol = signals.volatility(history, 24) or 0.0
-        guard = signals.drawdown_guard(history[-24 * 7:], soft=0.15, hard=0.50)
+        guard = signals.drawdown_guard(history[-24 * 7:], soft=0.25, hard=0.60)
         price = q.get("price") or history[-1]
         scored[sym] = (abs(score) * guard, vol, price, direction)
 

@@ -52,9 +52,9 @@ class TestSignals(unittest.TestCase):
 
     def test_drawdown_and_guard(self):
         self.assertAlmostEqual(signals.max_drawdown([1.0, 1.2, 0.9, 1.3]), 0.25)
-        self.assertEqual(signals.drawdown_guard([0.5, 0.51, 0.52], 0.15, 0.50), 1.0)
-        self.assertEqual(signals.drawdown_guard([1.0, 0.4], 0.15, 0.50), 0.0)
-        g = signals.drawdown_guard([1.0, 0.8], 0.15, 0.50)
+        self.assertEqual(signals.drawdown_guard([0.5, 0.51, 0.52], 0.25, 0.60), 1.0)
+        self.assertEqual(signals.drawdown_guard([1.0, 0.3], 0.25, 0.60), 0.0)
+        g = signals.drawdown_guard([1.0, 0.7], 0.25, 0.60)
         self.assertGreater(g, 0.0)
         self.assertLess(g, 1.0)
 

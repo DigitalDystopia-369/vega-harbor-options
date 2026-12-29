@@ -85,8 +85,8 @@ class TestRisk(unittest.TestCase):
         self.assertEqual(risk.allowed_notional(100000.0, 50000.0, 0.05), 0.0)
 
     def test_should_exit(self):
-        self.assertEqual(risk.should_exit(1.0, 0.70), "stop_loss")
-        self.assertEqual(risk.should_exit(1.0, 1.70), "take_profit")
+        self.assertEqual(risk.should_exit(1.0, 0.60), "stop_loss")
+        self.assertEqual(risk.should_exit(1.0, 1.90), "take_profit")
         self.assertIsNone(risk.should_exit(1.0, 1.05))
 
     def test_clamp_weight(self):

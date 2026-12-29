@@ -9,10 +9,11 @@ MAX_GROSS_EXPOSURE = 0.50     # never more than 50% of equity at risk
 MAX_SINGLE_WEIGHT = 0.10      # at most 10% of equity notional in one contract
 MAX_NAMES = 6                 # at most six option contracts at once
 MIN_ORDER_NOTIONAL = 200.0    # skip dust orders (they only add fee noise)
-STOP_LOSS_PCT = 0.25          # exit after a 25% adverse move from entry
-TAKE_PROFIT_PCT = 0.60        # take profit after a 60% favourable move
+STOP_LOSS_PCT = 0.35          # exit after a 35% adverse move from entry
+TAKE_PROFIT_PCT = 0.80        # take profit after an 80% favourable move
 TREND_THRESHOLD = 0.010       # minimum |risk-adjusted momentum| for a position
 TRANCHE_INTERVAL_SEC = 1800   # 30 minutes between the two entry tranches
+COOLDOWN_SEC = 6 * 3600       # after an exit, do not re-enter the same contract for 6 hours
 
 
 def allowed_notional(equity: float, current_gross: float, price: float,

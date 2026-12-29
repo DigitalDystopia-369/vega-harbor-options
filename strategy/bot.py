@@ -170,16 +170,18 @@ def choose_universe(api: Api, max_per_underlying: int = 8) -> list[str]:
 def decide(positions: dict[str, dict[str, Any]], quotes_map: dict[str, dict[str, Any]],
             equity: float, entry_price: dict[str, float],
             pending_symbols: set[str] | None = None, tranches: dict[str, int] | None = None,
-            now_ts: float | None = None) -> list[dict[str, Any]]:
+            now_ts: float | None = None, cooldown_until: dict[str, float] | None = None) -> list[dict[str, Any]]:
     """Pure decision function returning a list of intents.
 
     positions: predicted.gg positions keyed by symbol (qty > 0 = long).
-    quotes_map: symbol -> {"history": list[float], "price": float, "delta": float|None}.
+    quotes_map: symbol -> {"history": list[float], "price": float, "delta": float|None, "unit_value": float}.
     entry_price: entry price per symbol; tranches: entry tranches sent per symbol.
     pending_symbols: symbols with an accepted but not yet filled order.
+    cooldown_until: symbol -> epoch seconds until which re-entry is blocked after an exit.
     """
     pending_symbols = pending_symbols or set()
     tranches = tranches or {}
+    cooldown_until = cooldown_until or {}
     if now_ts is None:
         now_ts = time.time()
     intents: list[dict[str, Any]] = []
@@ -254,6 +256,8 @@ def decide(positions: dict[str, dict[str, Any]], quotes_map: dict[str, dict[str,
     for strength, sym, vol, price, direction in ranked:
         if sym in pending_symbols:
             continue
+        if now_ts < float(cooldown_until.get(sym) or 0.0):
+            continue  # recently exited: wait out the cooldown before re-entering
         if open_names >= risk.MAX_NAMES:
             break
         target = signals.position_target(strength, vol, equity, price, max_weight=risk.MAX_SINGLE_WEIGHT)
@@ -355,8 +359,10 @@ def run_once(api: Api, state: dict[str, Any], commit8: str, dry_run: bool = Fals
     open_orders = api.get_orders()
     pending_symbols = {o.get("symbol") for o in open_orders
                          if o.get("symbol") and str(o.get("client_order_id", "")).startswith("mf1.") and ":" not in str(o.get("client_order_id", ""))}
+    cooldown_until = state.setdefault("cooldown_until", {})
 
-    intents = decide(positions, quotes_map, equity, entry_price, pending_symbols, tranches, now_ts=time.time())
+    intents = decide(positions, quotes_map, equity, entry_price, pending_symbols, tranches,
+                      now_ts=time.time(), cooldown_until=cooldown_until)
     results: list[dict[str, Any]] = []
     for intent in intents:
         state["seq"] = int(state.get("seq", 0)) + 1
@@ -400,7 +406,9 @@ def run_once(api: Api, state: dict[str, Any], commit8: str, dry_run: bool = Fals
             log("order_refused", **rec)
         else:
             log("order_accepted", **rec)
-            if not intent.get("close"):
+            if intent.get("close"):
+                cooldown_until[intent["symbol"]] = time.time() + risk.COOLDOWN_SEC
+            else:
                 entry_price[intent["symbol"]] = (quotes_map.get(intent["symbol"]) or {}).get("price") or 0.0
                 tranches[intent["symbol"]] = int(tranches.get(intent["symbol"], 0)) + 1
                 entry_price[intent["symbol"] + ":at"] = time.time()

@@ -39,8 +39,8 @@ class TestDecide(unittest.TestCase):
         self.assertLessEqual(sum(i["notional"] for i in intents), 100_000.0 * risk.MAX_GROSS_EXPOSURE + 1e-6)
 
     def test_exit_stop_loss(self):
-        positions = {"BTC_USDC-29JAN27-50000-C": {"symbol": "BTC_USDC-29JAN27-50000-C", "qty": "0.1", "mark_price": "0.04"}}
-        qm = {"BTC_USDC-29JAN27-50000-C": {"history": [0.06] * 79 + [0.04], "price": 0.04, "delta": 0.3}}
+        positions = {"BTC_USDC-29JAN27-50000-C": {"symbol": "BTC_USDC-29JAN27-50000-C", "qty": "0.1", "mark_price": "0.035"}}
+        qm = {"BTC_USDC-29JAN27-50000-C": {"history": [0.06] * 79 + [0.035], "price": 0.035, "delta": 0.3}}
         intents = bot.decide(positions, qm, 100_000.0, {"BTC_USDC-29JAN27-50000-C": 0.06})
         sells = [i for i in intents if i.get("close")]
         self.assertEqual(len(sells), 1)
@@ -65,6 +65,16 @@ class TestDecide(unittest.TestCase):
         qm = {"A": {"history": UP, "price": UP[-1], "delta": 0.5}, "B": {"history": UP, "price": UP[-1], "delta": 0.5}}
         intents = bot.decide({}, qm, 100_000.0, {}, pending_symbols={"A"})
         self.assertEqual([i["symbol"] for i in intents], ["B"])
+
+    def test_cooldown_blocks_reentry(self):
+        sym = "BTC_USDC-29JAN27-50000-C"
+        qm = {sym: {"history": UP, "price": UP[-1], "delta": 0.5}}
+        blocked = bot.decide({}, qm, 100_000.0, {}, now_ts=1_000_000.0,
+                              cooldown_until={sym: 1_000_000.0 + 3600})
+        self.assertEqual(blocked, [])
+        allowed = bot.decide({}, qm, 100_000.0, {}, now_ts=1_000_000.0 + 3601,
+                              cooldown_until={sym: 1_000_000.0 + 3600})
+        self.assertEqual(len(allowed), 1)
 
     def test_second_tranche_after_interval(self):
         sym = "BTC_USDC-29JAN27-50000-C"

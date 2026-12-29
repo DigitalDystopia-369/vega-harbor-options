@@ -98,6 +98,18 @@ class TestRisk(unittest.TestCase):
         self.assertEqual(risk.floor_qty(123.9, 0), "123")
         self.assertEqual(risk.floor_qty(1.999, 1), "1.9")
 
+    def test_contracts_for_notional_deribit(self):
+        # $6000 notional, unit value $1100 per contract -> 5.45 floored to 2 decimals
+        self.assertEqual(risk.contracts_for_notional(6000.0, 1100.0, 2), "5.45")
+        # notional below one increment -> 0
+        self.assertEqual(risk.contracts_for_notional(10.0, 1100.0, 2), "0.00")
+        # invalid unit value -> "0"
+        self.assertEqual(risk.contracts_for_notional(100.0, 0.0, 2), "0")
+
+    def test_contracts_for_notional_us_listed(self):
+        # US option priced $2.50/share, 100 shares = $250 per contract
+        self.assertEqual(risk.contracts_for_notional(1000.0, 250.0, 0), "4")
+
 
 class TestQuotesHelpers(unittest.TestCase):
     def test_is_occ(self):

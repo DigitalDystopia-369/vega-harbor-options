@@ -46,3 +46,15 @@ def floor_qty(qty: float, decimals: int) -> str:
     import math
     scale = 10 ** decimals
     return f"{math.floor(qty * scale + 1e-9) / scale:.{decimals}f}"
+
+
+def contracts_for_notional(notional: float, unit_value: float, decimals: int) -> str:
+    """Quantity of contracts for a USD notional, floored to the venue's increments.
+
+    ``unit_value`` is the USD value of one contract (for Deribit options:
+    coin premium * underlying price; for US options: premium * 100).
+    Returns "0" when the notional cannot buy one increment.
+    """
+    if notional <= 0.0 or unit_value <= 0.0:
+        return "0"
+    return floor_qty(notional / unit_value, decimals)

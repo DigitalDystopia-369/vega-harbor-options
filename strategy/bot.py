@@ -188,7 +188,8 @@ def decide(positions: dict[str, dict[str, Any]], quotes_map: dict[str, dict[str,
         qty = float(pos.get("qty") or 0.0)
         mark = float(pos.get("mark_price") or 0.0)
         if qty > 0 and mark > 0:
-            current_gross += qty * mark * signals.unit_multiplier(sym)
+            unit_value = (quotes_map.get(sym) or {}).get("unit_value") or mark * signals.unit_multiplier(sym)
+            current_gross += qty * unit_value
 
     # 1) exits: stop-loss / take-profit / momentum flip
     for sym, pos in positions.items():
@@ -207,7 +208,8 @@ def decide(positions: dict[str, dict[str, Any]], quotes_map: dict[str, dict[str,
         if reason:
             intents.append({"action": "sell", "symbol": sym, "qty": qty, "why": reason,
                              "close": True, "position_effect": "close"})
-            current_gross -= qty * last * signals.unit_multiplier(sym)
+            unit_value = q.get("unit_value") or last * signals.unit_multiplier(sym)
+            current_gross -= qty * unit_value
 
     held = {sym for sym, pos in positions.items() if float(pos.get("qty") or 0.0) > 0}
     closing = {i["symbol"] for i in intents if i.get("close")}
@@ -267,10 +269,14 @@ def decide(positions: dict[str, dict[str, Any]], quotes_map: dict[str, dict[str,
 
 
 def fetch_quotes(symbols: list[str]) -> dict[str, dict[str, Any]]:
-    """Current price + hourly premium history + delta for each option symbol.
+    """Current price + hourly premium history + delta + USD unit value for each option.
 
-    One Deribit ticker call per symbol gives both the price and the delta; the
-    history comes from Deribit's public chart-data endpoint.
+    One Deribit ticker call per symbol gives the premium price, the delta and the
+    underlying price.  A Deribit option is quoted in coins (BTC/ETH per contract),
+    so its USD value per contract is ``price * underlying_price``; a US listed
+    option is quoted in dollars per share and covers 100 shares, so its USD value
+    per contract is ``price * 100``.  The hourly history comes from Deribit's
+    public chart-data endpoint.
     """
     out: dict[str, dict[str, Any]] = {}
     for sym in symbols:
@@ -278,13 +284,21 @@ def fetch_quotes(symbols: list[str]) -> dict[str, dict[str, Any]]:
             if quotes.is_occ(sym):
                 price = quotes.yahoo_price(sym)
                 delta = None
+                underlying = None
             else:
                 ticker = quotes.deribit_ticker(sym)
                 price = quotes.ticker_price(ticker)
                 delta = quotes.ticker_delta(ticker)
+                underlying = ticker.get("underlying_price")
+                underlying = float(underlying) if underlying is not None else None
             history = fetch_history(sym)
             if history:
-                out[sym] = {"history": history, "price": price or history[-1], "delta": delta}
+                p = price or history[-1]
+                if quotes.is_occ(sym):
+                    unit_value = p * signals.unit_multiplier(sym)
+                else:
+                    unit_value = p * (underlying or 0.0)
+                out[sym] = {"history": history, "price": p, "delta": delta, "unit_value": unit_value}
         except Exception as exc:
             log("quote_fetch_error", symbol=sym, error=str(exc)[:200])
     return out
@@ -360,13 +374,16 @@ def run_once(api: Api, state: dict[str, Any], commit8: str, dry_run: bool = Fals
         if intent.get("close"):
             order["qty"] = f"{intent['qty']:.4f}".rstrip("0").rstrip(".") or "0"
         else:
-            price = (quotes_map.get(intent["symbol"]) or {}).get("price") or 0.0
-            mult = signals.unit_multiplier(intent["symbol"])
-            raw_qty = intent["notional"] / (price * mult) if price > 0 else 0.0
+            q = quotes_map.get(intent["symbol"]) or {}
+            unit_value = q.get("unit_value") or 0.0
+            if unit_value <= 0.0:
+                log("unit_value_missing", symbol=intent["symbol"])
+                state["seq"] = state["seq"] - 1
+                continue
             decimals = 0 if quotes.is_occ(intent["symbol"]) else (2 if intent["symbol"].startswith("BTC_USDC-") else 1)
-            qty_txt = risk.floor_qty(raw_qty, decimals)
+            qty_txt = risk.contracts_for_notional(intent["notional"], unit_value, decimals)
             if float(qty_txt) <= 0.0:
-                log("qty_too_small", symbol=intent["symbol"], raw_qty=raw_qty)
+                log("qty_too_small", symbol=intent["symbol"], unit_value=unit_value)
                 state["seq"] = state["seq"] - 1
                 continue
             order["qty"] = qty_txt
